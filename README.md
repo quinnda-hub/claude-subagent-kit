@@ -1,6 +1,6 @@
 # Claude Code subagent kit
 
-Project-agnostic subagent roles and standing delegation guidance for Claude Code, extracted from the fps-videogame setup.
+Project-agnostic subagent roles and standing delegation guidance for Claude Code. The main session (the lead) plans, decides and verifies; the subagents scout the repository, research outside material, implement decided changes, review, and publish.
 
 | Role | Purpose | Default model / effort |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ The install writes `.claude/agents/`, `.claude/delegation.md`, `.claude/subagent
 
 The project delegation notes in `CLAUDE.md` (answer the questions, or fill in the `TODO`s later):
 
-- **Keep in the lead:** this project's judgment-heavy areas, which `delegation.md` refers to. For fps-videogame these are "the Haskell/native ownership boundary or FFI, simulation determinism, networking state machines".
+- **Keep in the lead:** this project's judgment-heavy areas, which `delegation.md` refers to: the parts where a wrong call is costly and the right one depends on context a subagent won't have. For example: "the public API, database migrations, the payment flow", or "the concurrency model, the plugin interface, anything touching billing".
 - **Independent review requirement:** link the project's rule if it has one. Otherwise the generic fallback in `delegation.md` applies.
 
 ## Files in this kit
@@ -67,9 +67,12 @@ Put rules that apply to one project in that project's `CLAUDE.md` or `AGENTS.md`
 
 The `researcher` writes only under `local/` (default `local/<topic>-reference/<lane>/`) and treats it as private study material. The install offers to add `/local/` to `.gitignore`. If you decline and `local/` is not otherwise ignored, the researcher adds `/local/` to `.git/info/exclude` on its first run, which covers only that clone.
 
-## Migrating fps-videogame
+## Adopting the kit where agents already exist
 
-Its agents differ from the kit only in the wording that referred to that project (gates, the testing strategy's "Practical property workflow"), so `install.sh` will skip them. You can either:
+If the project already has `.claude/agents/` files with the same names as the kit's roles (`scoper.md`, `implementer.md` and so on), the install treats them as hand-edited: it asks whether to keep each one or take the kit's version (and, without a terminal, skips them and exits with status 2). To move such a project onto the kit:
 
-1. Leave the agents as they are, or
-2. Move the fps-specific lines (proportionality rule, gates) into its `CLAUDE.md` or `AGENTS.md`, run with `--force`, and replace the delegation section of its `CLAUDE.md` with the import plus its project notes.
+1. Move anything project-specific in those agents (the project's testing rules, release or milestone process, terminology) into the project's `CLAUDE.md` or `AGENTS.md`, where every agent reads it.
+2. Re-run the install and take the kit's version of each agent, or pass `--force`.
+3. If `CLAUDE.md` already has its own delegation section, replace it with the `@.claude/delegation.md` import and the project delegation notes.
+
+To keep a custom agent instead, keep your version when asked; the install leaves it alone on every run.

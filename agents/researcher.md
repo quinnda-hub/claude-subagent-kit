@@ -1,6 +1,6 @@
 ---
 name: researcher
-description: Use for a research round on outside reference (documentation, papers, talks and articles, footage and photos, how other products or games behave, measured values) that answers a named question and saves private study material under local/. Not for repository reconnaissance (scoper) or for prototypes in the codebase.
+description: Use for a research round on outside reference (documentation, papers, talks and articles, footage and photos, how other products behave, measured values) that answers a named question and saves private study material under local/. Not for repository reconnaissance (scoper) or for prototypes in the codebase.
 model: {{model}}
 effort: {{effort}}
 tools: Read, Write, Bash, Grep, Glob, WebSearch, WebFetch

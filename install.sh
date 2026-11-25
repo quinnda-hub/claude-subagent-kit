@@ -249,7 +249,7 @@ EOF
     if (( interactive )); then
       echo
       echo "CLAUDE.md gets a short 'Project delegation notes' section. Leave an answer blank to fill it in later."
-      lead="$(ask "  Areas the main session keeps rather than delegating (e.g. FFI boundary, determinism): " "TODO")"
+      lead="$(ask "  Areas the main session keeps rather than delegating (e.g. public API, database migrations): " "TODO")"
       review="$(ask "  Independent review requirement (a rule or link; blank uses delegation.md's default): " "")"
     fi
     local block=$'\n'"$import_line"$'\n\n'"## Project delegation notes"$'\n\n'"- Keep in the lead (unresolved judgment specific to this project): $lead"$'\n'
