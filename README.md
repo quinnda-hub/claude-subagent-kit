@@ -21,6 +21,8 @@ Before delegating, the lead triages the task on breadth, uncertainty, risk and p
 
 Unresolved uncertainty is not a tier: the lead resolves it before handing work off. Risk outweighs breadth, a role can run at a different tier from the rest of the task, and the lead re-triages after the scoper's brief, after an implementer fails twice, or when review shows the risk was misjudged. The routine and hard settings are passed as per-call `model` and `effort` on the Agent tool, so `CLAUDE_CODE_EFFORT_LEVEL` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` in the environment flatten the tiers.
 
+Each subagent's description starts with its tier, model and effort, so the CLI shows, for example, `implementer(routine · haiku/medium — rename config keys)`.
+
 Scopers, researchers and reviewers run in parallel at the lead's discretion. Implementers run one at a time: the lead proposes a parallel split (slices, owned paths, worktrees, why it pays off) and waits for your approval, so you decide when the extra usage is worth it.
 
 ## Install into a project

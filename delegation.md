@@ -47,6 +47,8 @@ On each Agent call, set `model` and `effort` from this table; this is my standin
 
 {{tier_table}}
 
+Start each Agent call's `description` with the tier, model and effort the agent will run on, so I can see the routing in the agent list: `routine · haiku/medium — rename config keys` shows as `implementer(routine · haiku/medium — rename config keys)`. Use the per-call values where the table gives them, and the frontmatter values in the Standard column otherwise; leave out the effort when there is none.
+
 The table is generated from `.claude/subagent-roles.conf`. If `CLAUDE_CODE_EFFORT_LEVEL` is set it overrides per-call effort, and `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` overrides per-call models; when either is in effect the tiers collapse, so say so in the triage line. These are defaults for cost-aware routing, not mandates to use a particular main-session model.
 
 ## Parallelism
