@@ -2,13 +2,26 @@
 
 Project-agnostic subagent roles and standing delegation guidance for Claude Code. The main session (the lead) plans, decides and verifies; the subagents scout the repository, research outside material, implement decided changes, review, and publish.
 
-| Role | Purpose | Default model / effort |
-| --- | --- | --- |
-| `scoper` | Read-only reconnaissance before planning; returns a cited brief | haiku / medium |
-| `researcher` | Outside-reference rounds (docs, papers, talks, footage, measured values) saved as private study material under `local/` | opus / medium |
-| `implementer` | Multi-file or multi-cycle changes once the approach is decided | sonnet / medium |
-| `reviewer` | Independent review of consequential changes | opus / medium |
-| `shipper` | Commit / push / PR, only when asked; never merges | haiku / low |
+| Role | Purpose | Routine | Standard (default) | Hard |
+| --- | --- | --- | --- | --- |
+| `scoper` | Read-only reconnaissance before planning; returns a cited brief | haiku / low | haiku / medium | sonnet / medium |
+| `researcher` | Outside-reference rounds (docs, papers, talks, footage, measured values) saved as private study material under `local/` | sonnet / medium | opus / medium | opus / high |
+| `implementer` | Multi-file or multi-cycle changes once the approach is decided | haiku / medium | sonnet / medium | sonnet / high |
+| `reviewer` | Independent review of consequential changes | sonnet / medium | opus / medium | opus / high |
+| `shipper` | Commit / push / PR, only when asked; never merges | haiku / low | haiku / low | haiku / low |
+
+## Adaptive delegation
+
+Before delegating, the lead triages the task on breadth, uncertainty, risk and parallelism, and states the result in one line (`Triage: standard (2 modules, approach decided, touches a public type) — scoper, implementer, reviewer.`). The tier decides both the shape of the work and the model and effort for each call:
+
+- **Trivial:** the lead does it; no subagents.
+- **Routine:** broad but mechanical; cheaper models, review only if the project requires it.
+- **Standard:** the default; agents run on their frontmatter settings.
+- **Hard:** high risk or intricate; stronger models, and always a reviewer briefed on the specific risk.
+
+Unresolved uncertainty is not a tier: the lead resolves it before handing work off. Risk outweighs breadth, a role can run at a different tier from the rest of the task, and the lead re-triages after the scoper's brief, after an implementer fails twice, or when review shows the risk was misjudged. The routine and hard settings are passed as per-call `model` and `effort` on the Agent tool, so `CLAUDE_CODE_EFFORT_LEVEL` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` in the environment flatten the tiers.
+
+Scopers, researchers and reviewers run in parallel at the lead's discretion. Implementers run one at a time: the lead proposes a parallel split (slices, owned paths, worktrees, why it pays off) and waits for your approval, so you decide when the extra usage is worth it.
 
 ## Install into a project
 
@@ -47,13 +60,18 @@ The project delegation notes in `CLAUDE.md` (answer the questions, or fill in th
 ## Files in this kit
 
 - `agents/*.md`: agent definitions, with `{{model}}` and `{{effort}}` placeholders in the frontmatter.
-- `roles.conf`: the default model and effort for each role.
-- `delegation.md`: when the lead session delegates, what goes in a handoff, and how it checks the work that comes back.
+- `roles.conf`: the default model and effort for each role, plus its routine and hard tier overrides.
+- `delegation.md`: when the lead session delegates, how it triages, what goes in a handoff, and how it checks the work that comes back. Its `{{tier_table}}` line is rendered from the roles file.
 - `install.sh`: renders all of the above into a project.
 
 ## Change models or effort for a project
 
-Edit `<project>/.claude/subagent-roles.conf` and re-run the install. Use `-` as the effort to leave the field out. The install never overwrites an existing roles file. To use a different roles file for one run, pass `--roles FILE`.
+Edit `<project>/.claude/subagent-roles.conf` and re-run the install. Each line is `role model effort routine hard`:
+
+- `model` and `effort` go into the agent's frontmatter and are what the standard tier uses. Use `-` as the effort to leave the field out.
+- `routine` and `hard` are what the lead passes on the Agent call at those tiers: `MODEL/EFFORT`, `MODEL` alone, `=/EFFORT`, or `=` for no override. Per-call models must be aliases (`haiku`, `sonnet`, `opus`, `fable`).
+
+The install regenerates the agents and the tier table in `.claude/delegation.md`. It never overwrites an existing roles file, but it does add the kit's tier columns to lines written before the kit had them, keeping everything else on the line. To use a different roles file for one run, pass `--roles FILE`.
 
 ## Update a project after changing the kit
 

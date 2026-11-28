@@ -159,10 +159,24 @@ EOF
     case "$2" in haiku|sonnet|opus|fable|inherit|claude-*) ;; *) echo "warning: unrecognized model '$2' for $1" >&2 ;; esac
     case "$3" in low|medium|high|xhigh|max|-) ;; *) echo "warning: unrecognized effort '$3' for $1" >&2 ;; esac
   }
-  role_line() { printf '%-14s %-8s %s\n' "$1" "$2" "$3"; }
+  # A tier cell is MODEL/EFFORT, MODEL alone, =/EFFORT, or = (no override).
+  # Per-call models take aliases only, so full IDs and inherit are rejected.
+  tier_model() { printf '%s' "${1%%/*}"; }
+  tier_effort() { if [[ "$1" == */* ]]; then printf '%s' "${1#*/}"; else printf '='; fi; }
+  check_tier() {  # check_tier ROLE TIER CELL: warn on unknown values
+    case "$(tier_model "$3")" in haiku|sonnet|opus|fable|=) ;;
+      *) echo "warning: $2 model for $1 must be haiku, sonnet, opus, fable or =, got '$(tier_model "$3")'" >&2 ;; esac
+    case "$(tier_effort "$3")" in low|medium|high|xhigh|max|=) ;;
+      *) echo "warning: $2 effort for $1 must be low, medium, high, xhigh, max or =, got '$(tier_effort "$3")'" >&2 ;; esac
+  }
+  role_line() { printf '%-14s %-8s %-8s %-14s %s\n' "$1" "$2" "$3" "$4" "$5"; }
+  kit_tiers() {  # kit_tiers ROLE -> "ROUTINE HARD" from the kit's roles.conf
+    awk -v r="$1" '$1 == r { print ($4 == "" || $4 ~ /^#/ ? "=" : $4), ($5 == "" || $5 ~ /^#/ ? "=" : $5); f = 1 }
+                   END { if (!f) print "= =" }' "$kit/roles.conf"
+  }
 
   # --- roles ----------------------------------------------------------------
-  local roles role m e line
+  local roles role m e r h line raw
   if [[ -n "$roles_arg" ]]; then
     roles="$roles_arg"
   elif [[ -f "$project_roles" ]]; then
@@ -171,17 +185,18 @@ EOF
     roles="$tmp/roles.conf"
     cp "$kit/roles.conf" "$roles"
     if (( interactive )); then
-      echo "Default model and effort for each role:"
-      awk '!/^#/ && NF { printf "  %-14s %-8s %s\n", $1, $2, $3 }' "$kit/roles.conf"
+      echo "Default model and effort for each role (standard tier), with the routine and hard tier overrides:"
+      awk '!/^#/ && NF { printf "  %-14s %-8s %-8s %-14s %s\n", $1, $2, $3, $4, $5 }' "$kit/roles.conf"
       if ! confirm "Use these defaults?" y; then
         echo "Models: haiku, sonnet, opus, fable, inherit or a full model ID. Effort: low, medium, high, xhigh, max, or - to leave it out."
+        echo "(Tier overrides keep the kit's values; edit .claude/subagent-roles.conf and re-run to change them.)"
         { grep '^#' "$kit/roles.conf"
-          while read -r role m e _; do
+          while read -r role m e r h _; do
             [[ -z "${role:-}" || "$role" == \#* ]] && continue
             m="$(ask "  $role model [$m]: " "$m")"
             e="$(ask "  $role effort [$e]: " "$e")"
             check_role "$role" "$m" "$e"
-            role_line "$role" "$m" "$e"
+            role_line "$role" "$m" "$e" "$r" "$h"
           done < "$kit/roles.conf"
         } > "$roles.new"
         mv "$roles.new" "$roles"
@@ -192,13 +207,42 @@ EOF
   fi
   [[ -f "$roles" ]] || { echo "roles file not found: $roles" >&2; return 1; }
 
-  local -A model effort
-  while read -r role m e _; do
+  local -A model effort routine hard
+  local -a order=() untiered=()
+  while read -r role m e r h _; do
     [[ -z "${role:-}" || "$role" == \#* ]] && continue
-    [[ -n "${m:-}" && -n "${e:-}" ]] || { echo "bad line in $roles for role '$role' (need: role model effort)" >&2; return 1; }
-    check_role "$role" "$m" "$e"
-    model[$role]="$m"; effort[$role]="$e"
+    [[ -n "${m:-}" && -n "${e:-}" ]] || { echo "bad line in $roles for role '$role' (need: role model effort [routine hard])" >&2; return 1; }
+    [[ "${r:-}" != \#* ]] || r=""
+    [[ -n "${r:-}" && "${h:-}" != \#* ]] || h=""
+    if [[ -z "${h:-}" ]]; then  # written before the kit had tier columns
+      local kr kh; read -r kr kh <<< "$(kit_tiers "$role")"
+      r="${r:-$kr}"; h="$kh"; untiered+=("$role")
+    fi
+    check_role "$role" "$m" "$e"; check_tier "$role" routine "$r"; check_tier "$role" hard "$h"
+    model[$role]="$m"; effort[$role]="$e"; routine[$role]="$r"; hard[$role]="$h"; order+=("$role")
   done < "$roles"
+
+  # Give lines without tier columns the kit's, keeping everything else.
+  if (( ${#untiered[@]} )); then
+    if [[ "$roles" == "$project_roles" ]]; then
+      say updated ".claude/subagent-roles.conf (added the kit's routine/hard tiers for: ${untiered[*]})"
+      if (( ! dry )); then
+        while IFS= read -r raw || [[ -n "$raw" ]]; do
+          read -r role m e r h _ <<< "$raw"
+          if [[ -n "${role:-}" && "$role" != \#* && -n "${routine[$role]:-}" ]] && [[ -z "${h:-}" || "$h" == \#* || "${r:-}" == \#* ]]; then
+            line="$(role_line "$role" "$m" "$e" "${routine[$role]}" "${hard[$role]}")"
+            [[ "$raw" != *"#"* ]] || line+="  #${raw#*#}"
+            printf '%s\n' "$line"
+          else
+            printf '%s\n' "$raw"
+          fi
+        done < "$project_roles" > "$project_roles.new"
+        mv "$project_roles.new" "$project_roles"
+      fi
+    else
+      echo "note: no tier columns in $roles for: ${untiered[*]}; using the kit's" >&2
+    fi
+  fi
 
   # A role added to the kit after the project's roles file was created: use
   # the kit default (or ask), and append it to the project's own roles file.
@@ -209,6 +253,7 @@ EOF
     line="$(awk -v r="$role" '$1 == r' "$kit/roles.conf")"
     [[ -n "$line" ]] || { echo "role '$role' missing from $roles and from the kit's roles.conf" >&2; return 1; }
     read -r _ m e _ <<< "$line"
+    read -r r h <<< "$(kit_tiers "$role")"
     if [[ "$roles" == "$project_roles" ]]; then
       if (( interactive )); then
         echo "The kit has a new role, '$role'."
@@ -216,12 +261,12 @@ EOF
         e="$(ask "  $role effort [$e]: " "$e")"
         check_role "$role" "$m" "$e"
       fi
-      say updated ".claude/subagent-roles.conf (added role '$role': $m/$e)"
-      (( dry )) || role_line "$role" "$m" "$e" >> "$project_roles"
+      say updated ".claude/subagent-roles.conf (added role '$role': $m/$e, routine $r, hard $h)"
+      (( dry )) || role_line "$role" "$m" "$e" "$r" "$h" >> "$project_roles"
     else
-      echo "note: role '$role' missing from $roles; using kit default $m/$e" >&2
+      echo "note: role '$role' missing from $roles; using kit default $m/$e, routine $r, hard $h" >&2
     fi
-    model[$role]="$m"; effort[$role]="$e"
+    model[$role]="$m"; effort[$role]="$e"; routine[$role]="$r"; hard[$role]="$h"; order+=("$role")
   done
 
   # --- agents ---------------------------------------------------------------
@@ -239,7 +284,26 @@ EOF
   done
 
   # --- delegation guidance + CLAUDE.md import -------------------------------
-  put_file "$kit/delegation.md" "$claude_dir/delegation.md"
+  # The {{tier_table}} line becomes the per-call model/effort for each role.
+  tier_cell() {  # tier_cell CELL -> what the lead passes on the Agent call
+    local tm te out=""
+    tm="$(tier_model "$1")"; te="$(tier_effort "$1")"
+    [[ "$tm" == "=" ]] || out="model \`$tm\`"
+    [[ "$te" == "=" ]] || out+="${out:+, }effort \`$te\`"
+    printf '%s' "${out:-no override}"
+  }
+  {
+    echo "| Role | Routine | Standard (frontmatter) | Hard |"
+    echo "| --- | --- | --- | --- |"
+    for role in "${order[@]}"; do
+      [[ -f "$kit/agents/$role.md" ]] || continue
+      line="\`${model[$role]}\`"; [[ "${effort[$role]}" == "-" ]] || line+=", \`${effort[$role]}\`"
+      printf '| `%s` | %s | no override (%s) | %s |\n' "$role" "$(tier_cell "${routine[$role]}")" "$line" "$(tier_cell "${hard[$role]}")"
+    done
+  } > "$tmp/tiers.md"
+  awk -v f="$tmp/tiers.md" '$0 == "{{tier_table}}" { while ((getline l < f) > 0) print l; next } { print }' \
+    "$kit/delegation.md" > "$tmp/out/delegation.md"
+  put_file "$tmp/out/delegation.md" "$claude_dir/delegation.md"
 
   local claude_md="$project/CLAUDE.md" import_line="@.claude/delegation.md"
   if [[ -f "$claude_md" ]] && grep -qxF "$import_line" "$claude_md"; then
